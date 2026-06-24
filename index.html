@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070B12">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Pronósticos Pro Demo</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            app: {
+              bg: "#070B12", panel: "#0E1624", card: "#111C2E", soft: "#1B2940",
+              line: "#2D3B55", green: "#22F58B", orange: "#FF8A1F",
+              text: "#F8FAFC", muted: "#94A3B8"
+            }
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="bg-app-bg text-app-text">
+  <div id="root" class="max-w-md mx-auto min-h-screen pb-28"></div>
+  <script>
+    const matches = [
+      ["Chile · Primera División", "En vivo", "63'", "Colo Colo", "U. de Chile", "1 - 1", [1.92,3.35,3.80]],
+      ["Chile · Copa", "Pre-match", "Hoy 21:00", "U. Católica", "Everton", "VS", [2.05,3.10,3.45]],
+      ["Internacional · Amistoso", "Pre-match", "Mañana 18:30", "Chile", "Perú", "VS", [1.88,3.20,4.10]],
+      ["Argentina · Liga", "En vivo", "25'", "Boca Juniors", "River Plate", "0 - 0", [2.25,3.00,3.15]],
+      ["Europa · Champions Demo", "Pre-match", "Miércoles 17:00", "Real Madrid", "Manchester City", "VS", [2.45,3.45,2.62]]
+    ];
+    let balance = Number(localStorage.getItem("fake_balance_static") || 10000);
+    let slip = JSON.parse(localStorage.getItem("slip_static") || "[]");
+    let bets = JSON.parse(localStorage.getItem("bets_static") || "[]");
+    let tab = "home";
+
+    function save(){
+      localStorage.setItem("fake_balance_static", balance);
+      localStorage.setItem("slip_static", JSON.stringify(slip));
+      localStorage.setItem("bets_static", JSON.stringify(bets));
+    }
+
+    function addToSlip(i, pick, odd){
+      slip = slip.filter(s => s.matchIndex !== i);
+      const m = matches[i];
+      slip.push({ matchIndex:i, league:m[0], home:m[3], away:m[4], pick, odd });
+      save(); render();
+    }
+
+    function placeBet(){
+      const stake = Number(document.getElementById("stake")?.value || 0);
+      if(!slip.length || stake <= 0 || stake > balance){ alert("Revisa saldo ficticio o monto."); return; }
+      const totalOdd = slip.reduce((a,s)=>a*s.odd,1);
+      const potential = Math.round(stake*totalOdd);
+      bets.unshift({ id: Date.now(), selections:[...slip], stake, totalOdd, potential, status:"Pendiente" });
+      balance -= stake; slip = []; save(); tab="bets"; render();
+    }
+
+    function simulate(){
+      let add = 0;
+      bets = bets.map(b => {
+        if(b.status !== "Pendiente") return b;
+        const won = Math.random() > 0.5;
+        if(won) add += b.potential;
+        return {...b, status: won ? "Ganada" : "Perdida"};
+      });
+      balance += add; save(); render();
+    }
+
+    function deposit(amount){ balance += amount; save(); render(); }
+
+    function nav(){
+      return `<nav class="fixed bottom-0 left-1/2 -translate-x-1/2 max-w-md w-full grid grid-cols-4 bg-app-bg/95 border-t border-app-line p-2 pb-4">
+        ${["home:Inicio","live:En Vivo","bets:Mis Apuestas","profile:Billetera"].map(x=>{
+          const [id,label]=x.split(":");
+          return `<button onclick="tab='${id}';render()" class="rounded-2xl py-2 text-xs font-bold ${tab===id?'bg-app-green/15 text-app-green':'text-app-muted'}">${label}</button>`
+        }).join("")}
+      </nav>`;
+    }
+
+    function header(){
+      return `<header class="sticky top-0 z-40 bg-app-bg/95 border-b border-app-line p-4">
+        <div class="flex justify-between items-center">
+          <div><h1 class="font-black text-lg">Pronósticos Pro</h1><p class="text-xs text-app-muted">Simulador con dinero ficticio</p></div>
+          <div class="bg-app-card border border-app-line rounded-2xl px-3 py-2 text-right"><p class="text-[10px] text-app-muted">Saldo fake</p><b class="text-app-green">$${balance.toLocaleString("es-CL")}</b></div>
+        </div>
+        <p class="mt-3 text-[11px] bg-yellow-500/10 border border-yellow-500/30 text-yellow-100 rounded-2xl p-2">Solo dinero ficticio. No hay pagos reales, retiros ni premios monetarios.</p>
+      </header>`;
+    }
+
+    function matchCard(m,i){
+      const labels = ["Local","Empate","Visita"];
+      return `<article class="bg-app-card border border-app-line rounded-3xl overflow-hidden mb-3">
+        <div class="flex justify-between border-b border-app-line p-3"><span class="text-xs text-app-muted">${m[0]} · ${m[2]}</span><b class="text-xs ${m[1]==='En vivo'?'text-red-300':'text-app-muted'}">${m[1]}</b></div>
+        <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-3 p-4 text-center">
+          <b>${m[3]}</b><b class="text-xl text-app-green">${m[5]}</b><b>${m[4]}</b>
+        </div>
+        <div class="grid grid-cols-3 gap-2 p-4 pt-0">
+          ${m[6].map((o,j)=>`<button onclick="addToSlip(${i},'${labels[j]}',${o})" class="bg-app-soft border border-app-line rounded-2xl p-3 text-left"><small class="text-app-muted">${labels[j]}</small><b class="block text-lg text-app-green">${o.toFixed(2)}</b></button>`).join("")}
+        </div>
+      </article>`;
+    }
+
+    function slipBox(){
+      if(!slip.length) return "";
+      const totalOdd = slip.reduce((a,s)=>a*s.odd,1);
+      return `<section class="fixed bottom-20 left-1/2 -translate-x-1/2 max-w-md w-[calc(100%-24px)] bg-app-panel border border-app-line rounded-3xl p-4 shadow-2xl">
+        <h3 class="font-black text-sm">Boleto demo</h3>
+        <p class="text-xs text-app-muted">${slip.length} selección(es) · cuota total ${totalOdd.toFixed(2)}</p>
+        <div class="mt-2 max-h-28 overflow-auto">${slip.map(s=>`<div class="bg-app-soft rounded-2xl p-2 mb-2 text-xs"><b>${s.home} vs ${s.away}</b><p class="text-app-muted">${s.pick} · ${s.odd.toFixed(2)}</p></div>`).join("")}</div>
+        <div class="grid grid-cols-2 gap-2 mt-2"><input id="stake" type="number" value="1000" class="bg-app-soft border border-app-line rounded-2xl p-3 font-black"><button onclick="placeBet()" class="bg-app-green text-black rounded-2xl font-black">Apostar fake</button></div>
+      </section>`;
+    }
+
+    function home(){
+      return `<main class="p-4"><section class="bg-gradient-to-br from-app-card to-app-panel border border-app-line rounded-3xl p-5 mb-4"><p class="text-xs text-app-green font-black">Mercado destacado</p><h2 class="text-2xl font-black mt-2">Partidos y cuotas demo</h2><p class="text-sm text-app-muted mt-2">Selecciona una cuota, arma tu boleto y apuesta con saldo ficticio.</p></section>${matches.map(matchCard).join("")}</main>`;
+    }
+
+    function live(){ return `<main class="p-4"><h2 class="text-xl font-black mb-3">En Vivo</h2>${matches.map((m,i)=>m[1]==="En vivo"?matchCard(m,i):"").join("")}</main>`; }
+
+    function myBets(){
+      return `<main class="p-4"><h2 class="text-xl font-black mb-3">Mis Apuestas</h2>${bets.length?bets.map(b=>`<article class="bg-app-card border border-app-line rounded-3xl p-4 mb-3"><div class="flex justify-between"><div><b>Cuota total ${b.totalOdd.toFixed(2)}</b><p class="text-sm text-app-muted">Monto fake: $${b.stake.toLocaleString("es-CL")}</p><p class="text-sm text-app-green font-black">Pago potencial: $${b.potential.toLocaleString("es-CL")}</p></div><span class="text-xs font-black ${b.status==='Ganada'?'text-app-green':b.status==='Perdida'?'text-red-300':'text-yellow-300'}">${b.status}</span></div></article>`).join(""):`<div class="bg-app-card border border-app-line rounded-3xl p-6 text-center text-app-muted">Todavía no tienes apuestas demo.</div>`}</main>`;
+    }
+
+    function profile(){
+      return `<main class="p-4"><section class="bg-app-card border border-app-line rounded-3xl p-4"><p class="text-xs text-app-muted">Billetera ficticia</p><h2 class="text-3xl text-app-green font-black">$${balance.toLocaleString("es-CL")}</h2><p class="text-sm text-app-muted mt-2">Suma saldo de prueba. No hay dinero real.</p><div class="grid grid-cols-3 gap-2 mt-4">${[5000,10000,50000].map(a=>`<button onclick="deposit(${a})" class="bg-app-orange text-black rounded-2xl p-3 font-black">+$${a.toLocaleString("es-CL")}</button>`).join("")}</div></section><section class="bg-app-card border border-app-line rounded-3xl p-4 mt-4"><h2 class="font-black">Pruebas</h2><p class="text-sm text-app-muted mt-2">Resuelve aleatoriamente las apuestas pendientes.</p><button onclick="simulate()" class="mt-4 w-full bg-app-green text-black rounded-2xl p-3 font-black">Simular resultados</button></section></main>`;
+    }
+
+    function render(){
+      let body = tab==="home"?home():tab==="live"?live():tab==="bets"?myBets():profile();
+      document.getElementById("root").innerHTML = header()+body+slipBox()+nav();
+    }
+    render();
+  </script>
+</body>
+</html>
